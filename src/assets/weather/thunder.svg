@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <defs>
+    <linearGradient id="thunderCloud" x1="20" y1="10" x2="80" y2="60">
+      <stop offset="0%" stop-color="#E0F2FE"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </linearGradient>
+  </defs>
+  <path d="M25 57H75C85 57 91 49 89 40C87 31 78 27 70 30C67 13 51 4 36 11C26 15 21 25 22 35C11 36 7 46 12 53C15 56 20 57 25 57Z" fill="url(#thunderCloud)"/>
+  <path d="M53 49L36 72H49L43 91L68 63H54L61 49Z" fill="#FBBF24" stroke="#FDE68A" stroke-width="2" stroke-linejoin="round"/>
+</svg>

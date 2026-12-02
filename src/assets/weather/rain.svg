@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <defs>
+    <linearGradient id="rainCloud" x1="20" y1="20" x2="80" y2="70">
+      <stop offset="0%" stop-color="#E0F2FE"/>
+      <stop offset="100%" stop-color="#7DD3FC"/>
+    </linearGradient>
+  </defs>
+  <path d="M25 58H75C85 58 91 50 89 41C87 32 78 28 70 31C67 14 51 5 36 12C26 16 21 26 22 36C11 37 7 47 12 54C15 57 20 58 25 58Z" fill="url(#rainCloud)"/>
+  <g stroke="#38BDF8" stroke-width="5" stroke-linecap="round">
+    <path d="M30 69L25 82"/>
+    <path d="M50 69L45 82"/>
+    <path d="M70 69L65 82"/>
+  </g>
+</svg>

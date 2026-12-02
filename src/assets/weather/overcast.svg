@@ -1,0 +1,26 @@
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="backCloud" x1="25" y1="35" x2="90" y2="85" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B9D9EF"/>
+      <stop offset="1" stop-color="#739DBD"/>
+    </linearGradient>
+    <linearGradient id="frontCloud" x1="25" y1="60" x2="105" y2="110" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#E5F4FF"/>
+      <stop offset="1" stop-color="#8CB9D8"/>
+    </linearGradient>
+    <filter id="glow" x="0" y="0" width="128" height="128" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+  </defs>
+
+  <ellipse cx="65" cy="78" rx="43" ry="24" fill="#8BB9D8" opacity=".2" filter="url(#glow)"/>
+
+  <path d="M37 77H88C99 77 107 69 107 59C107 49 99 41 89 40C86 29 76 22 64 24C53 26 46 35 45 45C34 44 25 51 24 61C23 69 29 77 37 77Z"
+        fill="url(#backCloud)" stroke="#C8E5F7" stroke-width="2" stroke-linejoin="round"/>
+
+  <path d="M24 103H92C105 103 115 94 115 82C115 70 106 62 95 62C91 50 80 43 67 46C55 48 48 57 47 68C34 67 24 74 22 85C20 93 23 99 24 103Z"
+        fill="url(#frontCloud)" stroke="#E0F2FF" stroke-width="2.5" stroke-linejoin="round"/>
+
+  <path d="M34 95C39 99 46 101 54 101H94" stroke="white" stroke-width="2" stroke-linecap="round" opacity=".45"/>
+</svg>

@@ -1,1 +1,88 @@
 @import "tailwindcss";
+
+@keyframes rainfall {
+  0% {
+    transform: translateY(-20px);
+    opacity: 0;
+  }
+
+  15% {
+    opacity: 0.6;
+  }
+
+  85% {
+    opacity: 0.4;
+  }
+
+  100% {
+    transform: translateY(450px);
+    opacity: 0;
+  }
+}
+
+.rain-drop {
+  animation-name: rainfall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes drift {
+  from {
+    transform: translateX(-10%);
+  }
+
+  to {
+    transform: translateX(150%);
+  }
+}
+
+.cloud-drift {
+  animation: drift 16s linear infinite alternate;
+}
+
+.cloud-drift-slow {
+  animation-duration: 24s;
+}
+
+@keyframes lightning {
+  0%, 88%, 91%, 100% {
+    opacity: 0;
+  }
+
+  89% {
+    opacity: 0.25;
+  }
+
+  90% {
+    opacity: 0.05;
+  }
+
+  90.5% {
+    opacity: 0.35;
+  }
+
+  92% {
+    opacity: 0;
+  }
+}
+
+.lightning-flash {
+  background: radial-gradient(
+    ellipse at 70% 20%,
+    rgba(147, 197, 253, 0.65),
+    rgba(99, 102, 241, 0.12) 45%,
+    transparent 75%
+  );
+  animation: lightning 6s infinite;
+}
+
+.sun-glow {
+  background: radial-gradient(
+    circle,
+    rgba(255, 190, 92, 0.8) 0%,
+    rgba(255, 145, 65, 0.35) 35%,
+    rgba(255, 110, 50, 0.08) 60%,
+    transparent 75%
+  );
+  filter: blur(8px);
+}
