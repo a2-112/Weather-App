@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import sunIcon from "./assets/weather/sun.svg";
 import moonIcon from "./assets/weather/moon.svg";
 import cloudIcon from "./assets/weather/cloud.svg";
@@ -17,6 +17,8 @@ function App() {
   const [location, setLocation] = useState(null);
   const [forecast, setForecast] = useState(null);
   const [timezoneOffset, setTimezoneOffset] = useState(0);
+  const controllerRef = useRef(null);
+  const requestIdRef = useRef(0);
 
   const API_URL = "https://api.openweathermap.org/data/2.5/weather";
   const GEO_URL = "https://geocoding-api.open-meteo.com/v1/search";
@@ -27,9 +29,42 @@ function App() {
     setCity(e.target.value);
   };
 
+  const getWeatherData = async (latitude, longitude, signal) => {
+    const [weatherResponse, forecastWeather] = await Promise.all([
+      axios.get(API_URL, {
+        params: {
+          lat: latitude,
+          lon: longitude,
+          appid: API_KEY,
+          units: "metric",
+        },
+        signal: signal,
+      }),
+      axios.get(FORECAST_URL, {
+        params: {
+          lat: latitude,
+          lon: longitude,
+          appid: API_KEY,
+          units: "metric",
+        },
+        signal: signal,
+      }),
+    ]);
+    return {
+      weatherData: weatherResponse.data,
+      forecastData: forecastWeather.data,
+    };
+  };
+
   const fetchWeather = async () => {
+    if (controllerRef.current) {
+      controllerRef.current.abort();
+    }
+    const controller = new AbortController();
     setError("");
     setLoading(true);
+    controllerRef.current = controller;
+
     try {
       const response = await axios.get(GEO_URL, {
         params: {
@@ -37,72 +72,78 @@ function App() {
           count: 5,
           language: "en",
         },
+        signal: controller.signal,
       });
       const coordinates = response.data.results;
       if (!coordinates?.length) {
         setError("Location not found. Try another place.");
         return;
       }
-      const weatherResponse = await axios.get(API_URL, {
-        params: {
-          lat: coordinates[0].latitude,
-          lon: coordinates[0].longitude,
-          appid: API_KEY,
-          units: "metric",
-        },
-      });
-      setWeather(weatherResponse.data);
-      const forecastWeather = await axios.get(FORECAST_URL, {
-        params: {
-          lat: coordinates[0].latitude,
-          lon: coordinates[0].longitude,
-          appid: API_KEY,
-          units: "metric",
-        },
-      });
-      setTimezoneOffset(forecastWeather.data.city.timezone);
-      const nextForecast = forecastWeather.data.list
+      const dataResult = await getWeatherData(
+        coordinates[0].latitude,
+        coordinates[0].longitude,
+        controller.signal,
+      );
+
+      setWeather(dataResult.weatherData);
+      setTimezoneOffset(dataResult.forecastData.city.timezone);
+      const nextForecast = dataResult.forecastData.list
         .filter((item) => item.dt * 1000 > Date.now())
         .slice(0, 8);
       setForecast(nextForecast);
     } catch (error) {
+      if (axios.isCancel(error)) return;
       if (error.response?.status === 404) {
         setError("City not found");
       } else if (error.response?.status === 401) {
         setError("Invalid API key");
       } else if (error.response?.status === 429) {
-        setError("	Too many requests");
+        setError("Too many requests");
       } else if (error.request) {
         setError("Request was sent, but no response was received");
       } else {
         setError("Something went wrong. Please try again.");
       }
     } finally {
-      setLoading(false);
+      if (controllerRef.current === controller) setLoading(false);
     }
   };
 
   const handleSearch = (e) => {
     e.preventDefault();
-    setLocation(null);
+    requestIdRef.current += 1;
+    if (controllerRef.current) {
+      controllerRef.current.abort();
+    }
     if (!city.trim()) {
       setError("Please enter a city name.");
+      setLoading(false);
     } else {
       setError("");
       setWeather(null);
+      setForecast(null);
       fetchWeather();
     }
   };
+
   const getUserLocation = () => {
+    requestIdRef.current += 1;
+    const counter = requestIdRef.current;
+    if (controllerRef.current) {
+      controllerRef.current.abort();
+      controllerRef.current = null;
+    }
     setLoading(true);
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        if (counter !== requestIdRef.current) return;
         setLocation({
           lat: position.coords.latitude,
           lon: position.coords.longitude,
         });
       },
       (error) => {
+        if (counter !== requestIdRef.current) return;
         setLocation(null);
         setLoading(false);
         if (error.code === 1) {
@@ -123,37 +164,28 @@ function App() {
   };
 
   const userWeather = async () => {
+    if (controllerRef.current) {
+      controllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    controllerRef.current = controller;
     try {
-      const response = await axios.get(API_URL, {
-        params: {
-          lat: location.lat,
-          lon: location.lon,
-          appid: API_KEY,
-          units: "metric",
-        },
-      });
-      setWeather(response.data);
-      const yourForecast = await axios.get(FORECAST_URL, {
-        params: {
-          lat: location.lat,
-          lon: location.lon,
-          appid: API_KEY,
-          units: "metric",
-        },
-      });
-      setTimezoneOffset(yourForecast.data.city.timezone);
-      const weatherList = yourForecast.data.list
+      const dataResult = await getWeatherData(
+        location.lat,
+        location.lon,
+        controller.signal,
+      );
+      setWeather(dataResult.weatherData);
+      setTimezoneOffset(dataResult.forecastData.city.timezone);
+      const weatherList = dataResult.forecastData.list
         .filter((item) => item.dt * 1000 > Date.now())
         .slice(0, 8);
       setForecast(weatherList);
     } catch (error) {
-      if (error) {
-        setError(
-          "Unable to fetch weather for your location. Please try again.",
-        );
-      }
+      if (axios.isCancel(error)) return;
+      setError("Unable to fetch weather for your location. Please try again.");
     } finally {
-      setLoading(false);
+      if (controllerRef.current === controller) setLoading(false);
     }
   };
 
@@ -179,20 +211,18 @@ function App() {
     11: thunderIcon,
   };
 
-  const testIcon = "01d"
-  
   const weatherBackgrounds = {
-  "01d": "from-[#3b321e] via-[#17263a] to-[#111126]",
-  "01n": "from-[#17152e] via-[#10182c] to-[#080e1b]",
-  "02d": "from-[#253c50] via-[#17283c] to-[#111827]",
-  "04d": "from-[#303b49] via-[#1b2737] to-[#101827]",
-  "09d": "from-[#102d46] via-[#102238] to-[#0b1222]",
-  "11d": "from-[#292044] via-[#17172f] to-[#080e1b]",
-  "02n": "from-[#1b2940] via-[#111c31] to-[#080e1b]",
-"04n": "from-[#202b3a] via-[#141e30] to-[#080e1b]",
-"09n": "from-[#10243a] via-[#101a2c] to-[#080e1b]",
-"11n": "from-[#241b3b] via-[#15152d] to-[#080e1b]",
-};
+    "01d": "from-[#3b321e] via-[#17263a] to-[#111126]",
+    "01n": "from-[#17152e] via-[#10182c] to-[#080e1b]",
+    "02d": "from-[#253c50] via-[#17283c] to-[#111827]",
+    "04d": "from-[#303b49] via-[#1b2737] to-[#101827]",
+    "09d": "from-[#102d46] via-[#102238] to-[#0b1222]",
+    "11d": "from-[#292044] via-[#17172f] to-[#080e1b]",
+    "02n": "from-[#1b2940] via-[#111c31] to-[#080e1b]",
+    "04n": "from-[#202b3a] via-[#141e30] to-[#080e1b]",
+    "09n": "from-[#10243a] via-[#101a2c] to-[#080e1b]",
+    "11n": "from-[#241b3b] via-[#15152d] to-[#080e1b]",
+  };
 
   const getWeatherIcon = (iconCode) => {
     const conditionCode = iconCode.slice(0, 2);
@@ -201,7 +231,7 @@ function App() {
       conditionCode === "01" && isNight
         ? moonIcon
         : weatherIcons[conditionCode] || unknownIcon;
-        return customIcon;
+    return customIcon;
   };
 
   return (
@@ -267,168 +297,167 @@ function App() {
               </div>
             </div>
           ) : weather ? (
-           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-stretch">
-  
-<div className={`relative isolate overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br ${weatherBackgrounds[weather.weather[0].icon] || "from-[#111d31] via-[#0c1729] to-[#111126]"} p-4 sm:p-6 lg:p-8`}>
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-stretch">
+              <div
+                className={`relative isolate overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br ${weatherBackgrounds[weather.weather[0].icon] || "from-[#111d31] via-[#0c1729] to-[#111126]"} p-4 sm:p-6 lg:p-8`}
+              >
+                {/* Atmospheric glow */}
+                <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-cyan-400/10 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-20 -left-16 h-64 w-64 rounded-full bg-violet-500/10 blur-3xl" />
 
-  {/* Atmospheric glow */}
-  <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-cyan-400/10 blur-3xl" />
-  <div className="pointer-events-none absolute -bottom-20 -left-16 h-64 w-64 rounded-full bg-violet-500/10 blur-3xl" />
+                <div className="relative z-10">
+                  {/* Location and conditions */}
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="text-[10px] font-semibold tracking-[0.25em] text-cyan-300/80">
+                        CURRENT CONDITIONS
+                      </p>
 
-  <div className="relative z-10">
+                      <h2 className="mt-3 text-2xl font-semibold text-white sm:text-3xl">
+                        {weather.name}
+                      </h2>
 
-    {/* Location and conditions */}
-    <div className="flex items-start justify-between gap-4">
-      <div>
-        <p className="text-[10px] font-semibold tracking-[0.25em] text-cyan-300/80">
-          CURRENT CONDITIONS
-        </p>
+                      <p className="mt-1 text-sm capitalize text-slate-400">
+                        {weather.weather[0].description}
+                      </p>
+                    </div>
 
-        <h2 className="mt-3 text-2xl font-semibold text-white sm:text-3xl">
-          {weather.name}
-        </h2>
+                    <div className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-2">
+                      <span className="text-[10px] font-medium tracking-wider text-slate-300">
+                        LIVE WEATHER
+                      </span>
+                    </div>
+                  </div>
 
-        <p className="mt-1 text-sm capitalize text-slate-400">
-          {weather.weather[0].description}
-        </p>
-      </div>
+                  {/* Main temperature display */}
+                  <div className="my-5 flex items-center justify-between gap-2 sm:my-7 sm:gap-4 lg:my-10">
+                    <div className="text-6xl sm:text-7xl lg:text-8xl">
+                      <p className="text-7xl font-light tracking-tighter text-white sm:text-8xl lg:text-9xl">
+                        {Math.round(weather.main.temp)}°
+                      </p>
 
-      <div className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-2">
-        <span className="text-[10px] font-medium tracking-wider text-slate-300">
-          LIVE WEATHER
-        </span>
-      </div>
-    </div>
+                      <p className="mt-3 text-xs font-medium tracking-[0.18em] text-slate-400">
+                        FEELS LIKE{" "}
+                        {Math.round(
+                          weather.main.feels_like ?? weather.main.temp,
+                        )}
+                        °C
+                      </p>
+                    </div>
 
-    {/* Main temperature display */}
-    <div className="my-5 flex items-center justify-between gap-2 sm:my-7 sm:gap-4 lg:my-10">
+                    <div className="relative flex items-center justify-center h-24 w-24 sm:h-32 sm:w-32 lg:h-40 lg:w-40">
+                      <div className="absolute inset-2 rounded-full bg-white/[0.035] blur-2xl" />
 
-      <div className="text-6xl sm:text-7xl lg:text-8xl">
-        <p className="text-7xl font-light tracking-tighter text-white sm:text-8xl lg:text-9xl">
-          {Math.round(weather.main.temp)}°
-        </p>
+                      <img
+                        src={getWeatherIcon(weather.weather[0].icon)}
+                        alt={weather.weather[0].description}
+                        className="relative h-full w-full object-contain drop-shadow-[0_0_25px_rgba(125,211,252,0.15)]"
+                      />
+                    </div>
+                  </div>
 
-        <p className="mt-3 text-xs font-medium tracking-[0.18em] text-slate-400">
-          FEELS LIKE {Math.round(weather.main.feels_like ?? weather.main.temp)}°C
-        </p>
-      </div>
+                  {/* Weather metrics */}
+                  <div className="grid grid-cols-3 gap-2 border-t border-white/10 pt-5 sm:gap-5 lg:pt-6">
+                    <div className="min-w-0">
+                      <p className="text-[10px] uppercase tracking-wider text-slate-500">
+                        Humidity
+                      </p>
+                      <p className="mt-2 text-lg font-semibold text-white sm:text-2xl">
+                        {weather.main.humidity}%
+                      </p>
+                    </div>
 
-      <div className="relative flex items-center justify-center h-24 w-24 sm:h-32 sm:w-32 lg:h-40 lg:w-40">
-        <div className="absolute inset-2 rounded-full bg-white/[0.035] blur-2xl" />
+                    <div className="min-w-0 border-x border-white/10 px-3 sm:px-5">
+                      <p className="text-[10px] uppercase tracking-wider text-slate-500">
+                        Wind speed
+                      </p>
+                      <p className="mt-2 text-lg font-semibold text-white sm:text-2xl">
+                        {weather.wind.speed}
+                        <span className="ml-1 text-xs font-normal text-slate-400">
+                          m/s
+                        </span>
+                      </p>
+                    </div>
 
-        <img
-          src={getWeatherIcon(weather.weather[0].icon)}
-          alt={weather.weather[0].description}
-          className="relative h-full w-full object-contain drop-shadow-[0_0_25px_rgba(125,211,252,0.15)]"
-        />
-      </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] uppercase tracking-wider text-slate-500">
+                        Pressure
+                      </p>
+                      <p className="mt-2 text-lg font-semibold text-white sm:text-2xl">
+                        {weather.main.pressure}
+                        <span className="ml-1 text-xs font-normal text-slate-400">
+                          hPa
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
 
-    </div>
+              <section className="relative isolate mt-6 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#111d31] via-[#0c1729] to-[#111126] p-5 shadow-xl sm:p-6 lg:mt-0">
+                {/* Atmospheric accent */}
+                <div className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-cyan-400/[0.07] blur-3xl" />
 
-    {/* Weather metrics */}
-    <div className="grid grid-cols-3 gap-2 border-t border-white/10 pt-5 sm:gap-5 lg:pt-6">
+                <div className="relative z-10">
+                  {/* Heading */}
+                  <div className="mb-6">
+                    <p className="text-[10px] font-semibold tracking-[0.25em] text-cyan-300/80">
+                      THE HOURS AHEAD
+                    </p>
 
-      <div className="min-w-0">
-        <p className="text-[10px] uppercase tracking-wider text-slate-500">
-          Humidity
-        </p>
-        <p className="mt-2 text-lg font-semibold text-white sm:text-2xl">
-          {weather.main.humidity}%
-        </p>
-      </div>
+                    <h2 className="mt-2 text-xl font-semibold text-white sm:text-2xl">
+                      Next 24 Hours
+                    </h2>
 
-      <div className="min-w-0 border-x border-white/10 px-3 sm:px-5">
-        <p className="text-[10px] uppercase tracking-wider text-slate-500">
-          Wind speed
-        </p>
-        <p className="mt-2 text-lg font-semibold text-white sm:text-2xl">
-          {weather.wind.speed}
-          <span className="ml-1 text-xs font-normal text-slate-400">m/s</span>
-        </p>
-      </div>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Weather conditions every 3 hours
+                    </p>
+                  </div>
 
-      <div className="min-w-0">
-        <p className="text-[10px] uppercase tracking-wider text-slate-500">
-          Pressure
-        </p>
-        <p className="mt-2 text-lg font-semibold text-white sm:text-2xl">
-          {weather.main.pressure}
-          <span className="ml-1 text-xs font-normal text-slate-400">hPa</span>
-        </p>
-      </div>
+                  {/* Forecast cards */}
+                  <div className="flex gap-3 overflow-x-auto pb-4 snap-x snap-mandatory sm:gap-4 lg:grid lg:grid-cols-2 lg:overflow-visible xl:grid-cols-4">
+                    {forecast &&
+                      forecast.map((item) => {
+                        const iconResult = getWeatherIcon(item.weather[0].icon);
 
-    </div>
-  </div>
-</div>
+                        const localHour = new Date(
+                          (item.dt + timezoneOffset) * 1000,
+                        ).getUTCHours();
 
+                        return (
+                          <div
+                            key={item.dt}
+                            className="flex min-w-[115px] shrink-0 snap-start flex-col items-center justify-center rounded-2xl border border-white/[0.07] bg-white/[0.035] px-3 py-4 transition duration-300 hover:-translate-y-1 hover:border-cyan-300/30 hover:bg-cyan-300/[0.06] lg:min-w-0"
+                          >
+                            <p className="text-xs font-medium text-slate-400">
+                              {new Date(
+                                Date.UTC(2000, 0, 1, localHour),
+                              ).toLocaleTimeString("en-US", {
+                                hour: "numeric",
+                                hour12: true,
+                                timeZone: "UTC",
+                              })}
+                            </p>
 
-<section className="relative isolate mt-6 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#111d31] via-[#0c1729] to-[#111126] p-5 shadow-xl sm:p-6 lg:mt-0">
+                            <img
+                              src={iconResult}
+                              alt={item.weather[0].description}
+                              className="my-3 h-14 w-14 object-contain sm:h-16 sm:w-16"
+                            />
 
-  {/* Atmospheric accent */}
-  <div className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-cyan-400/[0.07] blur-3xl" />
+                            <p className="text-xl font-semibold text-white">
+                              {Math.round(item.main.temp)}°
+                            </p>
 
-  <div className="relative z-10">
-
-    {/* Heading */}
-    <div className="mb-6">
-      <p className="text-[10px] font-semibold tracking-[0.25em] text-cyan-300/80">
-        THE HOURS AHEAD
-      </p>
-
-      <h2 className="mt-2 text-xl font-semibold text-white sm:text-2xl">
-        Next 24 Hours
-      </h2>
-
-      <p className="mt-1 text-xs text-slate-500">
-        Weather conditions every 3 hours
-      </p>
-    </div>
-
-    {/* Forecast cards */}
-<div className="flex gap-3 overflow-x-auto pb-4 snap-x snap-mandatory sm:gap-4 lg:grid lg:grid-cols-2 lg:overflow-visible xl:grid-cols-4">
-      {forecast &&
-        forecast.map((item) => {
-          const iconResult = getWeatherIcon(item.weather[0].icon);
-
-          const localHour = new Date(
-            (item.dt + timezoneOffset) * 1000
-          ).getUTCHours();
-
-          return (
-            <div
-              key={item.dt}
-className="flex min-w-[115px] shrink-0 snap-start flex-col items-center justify-center rounded-2xl border border-white/[0.07] bg-white/[0.035] px-3 py-4 transition duration-300 hover:-translate-y-1 hover:border-cyan-300/30 hover:bg-cyan-300/[0.06] lg:min-w-0"            >
-              <p className="text-xs font-medium text-slate-400">
-                {new Date(
-                  Date.UTC(2000, 0, 1, localHour)
-                ).toLocaleTimeString("en-US", {
-                  hour: "numeric",
-                  hour12: true,
-                  timeZone: "UTC",
-                })}
-              </p>
-
-              <img
-                src={iconResult}
-                alt={item.weather[0].description}
-                className="my-3 h-14 w-14 object-contain sm:h-16 sm:w-16"
-              />
-
-              <p className="text-xl font-semibold text-white">
-                {Math.round(item.main.temp)}°
-              </p>
-
-              <p className="mt-1 w-full truncate text-center text-[10px] capitalize text-slate-400">
-                {item.weather[0].description}
-              </p>
-            </div>
-          );
-        })}
-    </div>
-
-  </div>
-</section>
-
+                            <p className="mt-1 w-full truncate text-center text-[10px] capitalize text-slate-400">
+                              {item.weather[0].description}
+                            </p>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              </section>
             </div>
           ) : error ? (
             <div className="rounded-3xl border border-red-400/20 bg-red-400/[0.04] p-8">
